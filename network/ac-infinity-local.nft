@@ -1,0 +1,22 @@
+table inet ac_infinity_local
+delete table inet ac_infinity_local
+
+table inet ac_infinity_local {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname "wlp2s0" meta nfproto ipv4 meta l4proto tcp dnat ip to 192.168.89.1:6665
+    }
+
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "wlp2s0" udp dport 67 accept
+        iifname "wlp2s0" tcp dport 6665 accept
+        iifname "wlp2s0" counter drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        iifname "wlp2s0" counter drop
+        oifname "wlp2s0" counter drop
+    }
+}
