@@ -4,6 +4,9 @@ version = "0.0.0"
 description = "Home Assistant integration that serves an AC Infinity UIS Controller 69 Pro over its own WiFi network"
 requires-python = ">=3.14"
 
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "pytest-homeassistant-custom-component", "ruff"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

@@ -24,6 +24,11 @@ FAST = Timing(
 )
 
 
+@pytest.fixture(autouse=True)
+def allow_sockets(socket_enabled: None) -> None:
+    return None
+
+
 class Harness:
     def __init__(self, timing: Timing = FAST, ports: tuple[int, ...] = (1, 2)) -> None:
         self.reports: list[tuple[int, PortReport]] = []
