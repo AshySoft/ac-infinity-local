@@ -44,16 +44,29 @@ def run(*args: str) -> str:
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def tcp_server() -> None:
+def serve(listener: socket.socket) -> None:
+    while True:
+        try:
+            connection, _ = listener.accept()
+        except OSError:
+            return
+        connection.recv(16)
+        connection.sendall(b"server")
+        connection.close()
+
+
+def tcp_server() -> socket.socket:
     listener = socket.socket()
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(SERVER)
     listener.listen()
-    while True:
-        connection, _ = listener.accept()
-        connection.recv(16)
-        connection.sendall(b"server")
-        connection.close()
+    threading.Thread(target=serve, args=(listener,), daemon=True).start()
+    return listener
+
+
+def stop_server(listener: socket.socket) -> None:
+    listener.shutdown(socket.SHUT_RDWR)
+    listener.close()
 
 
 def udp_listener(family: int, address: tuple, received: list[int]) -> None:
@@ -126,7 +139,7 @@ def main() -> int:
         time.sleep(0.1)
 
     received: list[int] = []
-    threading.Thread(target=tcp_server, daemon=True).start()
+    listener = tcp_server()
     threading.Thread(
         target=udp_listener, args=(socket.AF_INET, ("192.168.89.1", 67), received), daemon=True
     ).start()
@@ -188,6 +201,19 @@ def main() -> int:
     time.sleep(0.5)
     check("a packet routed toward the uplink never leaves", world.count() == 0)
     check("the forward chain counted it", counter_packets("forward") >= 1)
+
+    stop_server(listener)
+    for address, port in (("203.0.113.50", "443"), ("192.168.89.1", "6665")):
+        reply = inside("python3", "-I", "-c", CLIENT_TCP, address, port)
+        check(
+            f"with no server a connection to {address} port {port} is left unanswered",
+            reply == "failed TimeoutError",
+        )
+    check("the output chain counted the resets it dropped", counter_packets("output") >= 1)
+    listener = tcp_server()
+    reply = inside("python3", "-I", "-c", CLIENT_TCP, "203.0.113.50", "443")
+    check("a connection reaches the server again once it listens", reply == "server")
+    stop_server(listener)
 
     print(f"{failures} failed", flush=True)
     return 1 if failures else 0

@@ -14,6 +14,11 @@ table inet ac_infinity_local {
         iifname "wlp2s0" counter drop
     }
 
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "wlp2s0" tcp sport 6665 tcp flags & rst == rst counter drop
+    }
+
     chain forward {
         type filter hook forward priority filter; policy accept;
         iifname "wlp2s0" counter drop

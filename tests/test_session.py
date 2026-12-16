@@ -15,6 +15,7 @@ from custom_components.ac_infinity_local.messages import (
     PortReport,
     clock_body,
 )
+from custom_components.ac_infinity_local.server import Server
 from custom_components.ac_infinity_local.session import (
     CommandError,
     ConnectionLost,
@@ -329,3 +330,19 @@ def test_the_timing_defaults_are_those_of_the_design() -> None:
     assert timing.on_gap == 2.0
     assert timing.off_gap == 1.0
     assert FAST.reply_timeout < timing.reply_timeout
+
+
+async def test_the_server_listens_on_an_address_no_interface_has_yet() -> None:
+    server = Server("192.0.2.77", 0, (1,))
+    await server.start()
+    assert server.port > 0
+    await server.stop()
+
+
+async def test_a_port_already_in_use_is_still_an_error() -> None:
+    first = Server("127.0.0.1", 0, (1,))
+    await first.start()
+    second = Server("127.0.0.1", first.port, (1,))
+    with pytest.raises(OSError):
+        await second.start()
+    await first.stop()
