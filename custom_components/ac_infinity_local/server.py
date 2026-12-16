@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Iterable
+from datetime import datetime
+
+from .messages import PortReport
+from .session import DEFAULT_TIMING, Session, Timing
+
+
+class Server:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        ports: Iterable[int],
+        timing: Timing = DEFAULT_TIMING,
+        clock: Callable[[], datetime] = datetime.now,
+        on_report: Callable[[int, PortReport], None] | None = None,
+        on_connected: Callable[[Session], None] | None = None,
+        on_disconnected: Callable[[], None] | None = None,
+    ) -> None:
+        self._host = host
+        self._port = port
+        self._ports = tuple(ports)
+        self._timing = timing
+        self._clock = clock
+        self._on_report = on_report
+        self._on_connected = on_connected
+        self._on_disconnected = on_disconnected
+        self._server: asyncio.Server | None = None
+        self.session: Session | None = None
+
+    @property
+    def port(self) -> int:
+        if self._server is None:
+            raise RuntimeError("the server is not listening")
+        return self._server.sockets[0].getsockname()[1]
+
+    async def start(self) -> None:
+        self._server = await asyncio.start_server(self._handle, self._host, self._port)
+
+    async def stop(self) -> None:
+        if self._server is None:
+            return
+        self._server.close()
+        if self.session is not None:
+            self.session.close()
+        await self._server.wait_closed()
+        self._server = None
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        session = Session(
+            reader,
+            writer,
+            self._ports,
+            self._timing,
+            self._clock,
+            self._on_report,
+            on_ready=lambda: self._ready(session),
+        )
+        previous, self.session = self.session, session
+        if previous is not None:
+            previous.close()
+        await session.run()
+        if self.session is session:
+            self.session = None
+            if session.ready.is_set() and self._on_disconnected is not None:
+                self._on_disconnected()
+
+    def _ready(self, session: Session) -> None:
+        if self.session is session and self._on_connected is not None:
+            self._on_connected(session)
