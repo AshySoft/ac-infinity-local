@@ -1,0 +1,13 @@
+{
+  "domain": "ac_infinity_local",
+  "name": "AC Infinity Local",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/AshySoft/ac-infinity-local",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/AshySoft/ac-infinity-local/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

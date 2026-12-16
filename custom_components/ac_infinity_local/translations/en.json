@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "AC Infinity Controller",
+        "description": "Name each fan port of the controller that this integration manages. A port left blank is not managed.",
+        "data": {
+          "host": "Address to listen on",
+          "port": "Port to listen on",
+          "port_1": "Name of port 1",
+          "port_2": "Name of port 2",
+          "port_3": "Name of port 3",
+          "port_4": "Name of port 4"
+        }
+      }
+    },
+    "error": {
+      "no_ports": "Name at least one port."
+    },
+    "abort": {
+      "single_instance_allowed": "Only one controller is supported."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Managed ports",
+        "description": "Name each fan port that this integration manages. A port left blank is not managed.",
+        "data": {
+          "port_1": "Name of port 1",
+          "port_2": "Name of port 2",
+          "port_3": "Name of port 3",
+          "port_4": "Name of port 4"
+        }
+      }
+    },
+    "error": {
+      "no_ports": "Name at least one port."
+    }
+  }
+}
