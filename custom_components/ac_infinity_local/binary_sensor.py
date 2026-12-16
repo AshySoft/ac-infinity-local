@@ -7,7 +7,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AcInfinityConfigEntry
 from .const import CONTROLLER_MODEL, DOMAIN, MANUFACTURER
-from .entity import PortEntity
 from .hub import Hub
 
 
@@ -16,26 +15,7 @@ async def async_setup_entry(
     entry: AcInfinityConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    hub = entry.runtime_data
-    entities: list[BinarySensorEntity] = [ControllerConnected(hub, entry.entry_id)]
-    entities.extend(
-        PortRunning(hub, entry.entry_id, port, name) for port, name in hub.ports.items()
-    )
-    async_add_entities(entities)
-
-
-class PortRunning(PortEntity, BinarySensorEntity):
-    _attr_name = None
-    _attr_device_class = BinarySensorDeviceClass.RUNNING
-
-    def __init__(self, hub: Hub, entry_id: str, port: int, name: str) -> None:
-        super().__init__(hub, entry_id, port, name)
-        self._attr_unique_id = f"{entry_id}-{port}-running"
-
-    @property
-    def is_on(self) -> bool | None:
-        level = self.level
-        return None if level is None else level > 0
+    async_add_entities([ControllerConnected(entry.runtime_data, entry.entry_id)])
 
 
 class ControllerConnected(BinarySensorEntity):

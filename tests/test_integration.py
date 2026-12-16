@@ -25,8 +25,6 @@ from .conftest import FAST
 from .simulator import Controller
 
 FAN = "fan.tent_3x3_2_exhaust"
-LEVEL = "sensor.tent_3x3_2_exhaust_level"
-RUNNING = "binary_sensor.tent_3x3_2_exhaust"
 CONNECTED = "binary_sensor.ac_infinity_controller_connected"
 
 
@@ -112,8 +110,6 @@ async def test_the_entities_exist_but_are_unavailable_until_the_controller_conne
 ) -> None:
     await bench.start()
     assert state(hass, FAN) == STATE_UNAVAILABLE
-    assert state(hass, LEVEL) == STATE_UNAVAILABLE
-    assert state(hass, RUNNING) == STATE_UNAVAILABLE
     assert state(hass, CONNECTED) == STATE_OFF
 
 
@@ -123,8 +119,6 @@ async def test_a_connected_controller_shows_its_port(hass: HomeAssistant, bench:
     assert state(hass, CONNECTED) == STATE_ON
     assert state(hass, FAN) == STATE_OFF
     assert hass.states.get(FAN).attributes["percentage"] == 0
-    assert state(hass, LEVEL) == "0"
-    assert state(hass, RUNNING) == STATE_OFF
 
 
 async def test_the_integration_never_sets_a_port_on_its_own(
@@ -144,8 +138,6 @@ async def test_setting_a_percentage_sets_the_level(hass: HomeAssistant, bench: B
     assert (controller.ports[1].mode, controller.ports[1].speed) == (MODE_ON, 7)
     assert state(hass, FAN) == STATE_ON
     assert hass.states.get(FAN).attributes["percentage"] == 70
-    assert state(hass, LEVEL) == "7"
-    assert state(hass, RUNNING) == STATE_ON
 
 
 async def test_turning_off_sets_level_zero(hass: HomeAssistant, bench: Bench) -> None:
@@ -155,8 +147,6 @@ async def test_turning_off_sets_level_zero(hass: HomeAssistant, bench: Bench) ->
     await call(hass, "turn_off")
     assert controller.ports[1].mode == MODE_OFF
     assert state(hass, FAN) == STATE_OFF
-    assert state(hass, LEVEL) == "0"
-    assert state(hass, RUNNING) == STATE_OFF
 
 
 async def test_turning_on_with_no_percentage_restores_the_last_level(
@@ -182,7 +172,7 @@ async def test_a_percentage_rounds_to_the_nearest_level(
     controller = await bench.attach()
     await call(hass, "set_percentage", percentage=percentage)
     assert controller.ports[1].speed == level
-    assert state(hass, LEVEL) == str(level)
+    assert hass.states.get(FAN).attributes["percentage"] == level * 10
 
 
 async def test_the_second_port_has_its_own_entities(hass: HomeAssistant, bench: Bench) -> None:
@@ -194,7 +184,6 @@ async def test_the_second_port_has_its_own_entities(hass: HomeAssistant, bench: 
     assert controller.ports[2].mode == MODE_OFF
     assert controller.ports[1].mode == MODE_OFF
     assert state(hass, "fan.tent_3x3_1_exhaust") == STATE_OFF
-    assert state(hass, "sensor.tent_3x3_1_exhaust_level") == "0"
     assert {setting.port for setting in controller.settings} == {2}
 
 
@@ -207,8 +196,6 @@ async def test_a_disconnected_controller_makes_its_ports_unavailable(
     await wait_for(hass, lambda: not bench.hub.connected)
     assert state(hass, CONNECTED) == STATE_OFF
     assert state(hass, FAN) == STATE_UNAVAILABLE
-    assert state(hass, LEVEL) == STATE_UNAVAILABLE
-    assert state(hass, RUNNING) == STATE_UNAVAILABLE
 
 
 async def test_a_command_with_no_controller_connected_fails(
@@ -233,7 +220,7 @@ async def test_a_command_the_controller_does_not_answer_fails_and_disconnects(
     assert state(hass, CONNECTED) == STATE_OFF
 
 
-async def test_the_entity_ids_are_those_the_exhaust_automation_uses(
+async def test_the_fan_entity_id_is_the_one_the_exhaust_automation_uses(
     hass: HomeAssistant, bench: Bench
 ) -> None:
     await bench.start()
@@ -241,7 +228,7 @@ async def test_the_entity_ids_are_those_the_exhaust_automation_uses(
         entry.entity_id
         for entry in er.async_entries_for_config_entry(er.async_get(hass), bench.entry.entry_id)
     }
-    assert ids == {FAN, LEVEL, RUNNING, CONNECTED}
+    assert ids == {FAN, CONNECTED}
 
 
 async def test_listening_is_retried_until_the_address_is_free(
@@ -319,7 +306,6 @@ async def test_removing_a_port_in_the_options_removes_its_device_and_entities(
     )
     await hass.async_block_till_done()
     assert hass.states.get("fan.tent_3x3_1_exhaust") is None
-    assert hass.states.get("sensor.tent_3x3_1_exhaust_level") is None
     assert hass.states.get(FAN) is not None
     registry = er.async_get(hass)
     assert registry.async_get("fan.tent_3x3_1_exhaust") is None
