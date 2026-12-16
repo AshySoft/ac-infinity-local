@@ -58,6 +58,7 @@ class Controller:
         self.silent_after_setup = False
         self.send_status = True
         self.wrong_ack = False
+        self.apply_settings = True
         self.damage_next_reply = False
         self.closed = asyncio.Event()
         self._writer: asyncio.StreamWriter | None = None
@@ -128,10 +129,10 @@ class Controller:
         entries = parse_entries(body)
         port = body[-1]
         state = self.ports[port]
-        state.flag = entries[TAG_FLAG][0]
-        state.speed = entries[TAG_SPEED][0]
-        state.mode = entries[TAG_MODE][0]
-        self.settings.append(Setting(port, state.flag, state.speed, state.mode))
+        flag, speed, mode = entries[TAG_FLAG][0], entries[TAG_SPEED][0], entries[TAG_MODE][0]
+        if self.apply_settings:
+            state.flag, state.speed, state.mode = flag, speed, mode
+        self.settings.append(Setting(port, flag, speed, mode))
         if self.wrong_ack:
             return settings_reply_body(port)[:-1] + bytes([port ^ 0x01])
         return settings_reply_body(port)

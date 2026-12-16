@@ -85,6 +85,8 @@ class Session:
         self._request_lock = asyncio.Lock()
         self._command_lock = asyncio.Lock()
         self._closed = False
+        self._group: asyncio.TaskGroup | None = None
+        self._confirming: dict[int, asyncio.Task[None]] = {}
         self.reports: dict[int, PortReport] = {}
         self.ready = asyncio.Event()
         self.error: BaseException | None = None
@@ -92,6 +94,7 @@ class Session:
     async def run(self) -> None:
         try:
             async with asyncio.TaskGroup() as group:
+                self._group = group
                 group.create_task(self._read_loop())
                 group.create_task(self._drive())
         except* (SessionError, ProtocolError, OSError) as errors:
@@ -121,10 +124,11 @@ class Session:
                     raise CommandError(
                         "the controller's reply to a setting was not the expected one"
                     )
-                await asyncio.sleep(self._timing.read_delay)
-                await self._read_port(port)
                 if index < len(steps) - 1:
-                    await asyncio.sleep(max(0.0, step.pause - self._timing.read_delay))
+                    await asyncio.sleep(step.pause)
+            if steps:
+                self._accept(port, PortReport(mode=steps[-1].mode, speed=steps[-1].speed))
+                self._confirm_later(port)
 
     async def _read_loop(self) -> None:
         decoder = Reader()
@@ -166,10 +170,24 @@ class Session:
     async def _read_port(self, port: int) -> PortReport:
         reply = await self._request(SERVER, KIND_READ, read_body(port))
         report = parse_report(reply.body)
+        self._accept(port, report)
+        return report
+
+    def _accept(self, port: int, report: PortReport) -> None:
         self.reports[port] = report
         if self._on_report is not None:
             self._on_report(port, report)
-        return report
+
+    def _confirm_later(self, port: int) -> None:
+        pending = self._confirming.pop(port, None)
+        if pending is not None:
+            pending.cancel()
+        if self._group is not None and not self._closed:
+            self._confirming[port] = self._group.create_task(self._confirm(port))
+
+    async def _confirm(self, port: int) -> None:
+        await asyncio.sleep(self._timing.read_delay)
+        await self._read_port(port)
 
     async def _request(self, frame_type: int, kind: int, body: bytes = b"") -> Frame:
         async with self._request_lock:

@@ -140,6 +140,69 @@ async def test_a_port_already_in_the_state_asked_for_is_sent_nothing(harness: Ha
     await controller.disconnect()
 
 
+SLOW_CONFIRM = Timing(
+    reply_timeout=0.4,
+    setup_gap=0.0,
+    keepalive_interval=30.0,
+    silence_limit=5.0,
+    read_delay=0.3,
+    on_gap=0.01,
+    off_gap=0.01,
+)
+
+
+def port_reads(controller: Controller, port: int) -> int:
+    body = bytes([0x00, 0xFF, port])
+    return sum(1 for frame in controller.received if frame.kind == KIND_READ and frame.body == body)
+
+
+async def test_a_command_returns_before_the_confirming_read() -> None:
+    harness = Harness(SLOW_CONFIRM)
+    await harness.server.start()
+    controller = Controller()
+    session = await harness.attach(controller)
+    reads_before = port_reads(controller, 1)
+    started = asyncio.get_running_loop().time()
+    await session.set_port(1, 3)
+    elapsed = asyncio.get_running_loop().time() - started
+    assert elapsed < SLOW_CONFIRM.read_delay
+    assert session.reports[1] == PortReport(MODE_ON, 3)
+    assert port_reads(controller, 1) == reads_before
+    await wait_until(lambda: port_reads(controller, 1) == reads_before + 1)
+    assert session.reports[1] == PortReport(MODE_ON, 3)
+    await controller.disconnect()
+    await harness.server.stop()
+
+
+async def test_the_confirming_read_corrects_a_state_the_controller_did_not_apply() -> None:
+    harness = Harness(SLOW_CONFIRM)
+    await harness.server.start()
+    controller = Controller()
+    session = await harness.attach(controller)
+    controller.apply_settings = False
+    await session.set_port(1, 3)
+    assert session.reports[1] == PortReport(MODE_ON, 3)
+    await wait_until(lambda: session.reports[1] == PortReport(MODE_OFF, 0))
+    assert (1, PortReport(MODE_OFF, 0)) in harness.reports
+    await controller.disconnect()
+    await harness.server.stop()
+
+
+async def test_a_newer_command_replaces_a_read_still_waiting() -> None:
+    harness = Harness(SLOW_CONFIRM)
+    await harness.server.start()
+    controller = Controller()
+    session = await harness.attach(controller)
+    reads_before = port_reads(controller, 1)
+    await session.set_port(1, 3)
+    await session.set_port(1, 6)
+    await asyncio.sleep(SLOW_CONFIRM.read_delay * 3)
+    assert port_reads(controller, 1) == reads_before + 1
+    assert session.reports[1] == PortReport(MODE_ON, 6)
+    await controller.disconnect()
+    await harness.server.stop()
+
+
 async def test_the_second_port_is_set_by_its_own_number(harness: Harness) -> None:
     controller = Controller()
     session = await harness.attach(controller)
