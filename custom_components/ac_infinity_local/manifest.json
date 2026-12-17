@@ -5,8 +5,18 @@
     "bluetooth_adapters",
     "network"
   ],
-  "codeowners": [],
+  "categories": [
+    "climate.fans_ventilation",
+    "garden_plants"
+  ],
+  "codeowners": [
+    "@AshySoft"
+  ],
   "config_flow": true,
+  "connectivity": [
+    "bluetooth",
+    "network"
+  ],
   "documentation": "https://github.com/AshySoft/ac-infinity-local",
   "integration_type": "hub",
   "iot_class": "local_push",
