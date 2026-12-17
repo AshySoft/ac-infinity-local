@@ -21,6 +21,10 @@ MAX_LEVEL = 10
 FIRST_PORT = 1
 LAST_PORT = 4
 
+TEMPERATURE_AT = 8
+HUMIDITY_AT = 10
+NO_READING = -0x8000
+
 CLOCK_SUFFIX = bytes.fromhex("00000025")
 
 
@@ -39,6 +43,12 @@ class PortReport:
     @property
     def level(self) -> int:
         return self.speed if self.mode == MODE_ON else 0
+
+
+@dataclass(frozen=True)
+class Climate:
+    temperature: float | None
+    humidity: float | None
 
 
 @dataclass(frozen=True)
@@ -105,6 +115,14 @@ def parse_report(body: bytes) -> PortReport:
     if mode is None or speed is None or len(mode) != 1 or len(speed) != 1:
         raise ProtocolError("report has no mode and speed")
     return PortReport(mode=mode[0], speed=speed[0])
+
+
+def parse_climate(status: bytes) -> Climate:
+    def reading(at: int) -> float | None:
+        hundredths = int.from_bytes(status[at : at + 2], "big", signed=True)
+        return None if hundredths == NO_READING else hundredths / 100
+
+    return Climate(temperature=reading(TEMPERATURE_AT), humidity=reading(HUMIDITY_AT))
 
 
 def plan_command(report: PortReport, level: int, on_gap: float, off_gap: float) -> list[Step]:

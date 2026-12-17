@@ -9,7 +9,7 @@ from .const import CONTROLLER_MODEL, DOMAIN, MANUFACTURER
 from .hub import Hub, ports_of
 from .session import DEFAULT_TIMING
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN, Platform.SENSOR]
 TIMING = DEFAULT_TIMING
 
 type AcInfinityConfigEntry = ConfigEntry[Hub]

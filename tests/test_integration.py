@@ -8,11 +8,19 @@ from typing import Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_HOST, CONF_PORT, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PORT,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
@@ -22,10 +30,13 @@ from custom_components.ac_infinity_local.hub import Hub
 from custom_components.ac_infinity_local.messages import KIND_SET, MODE_OFF, MODE_ON
 
 from .conftest import FAST
-from .simulator import Controller
+from .simulator import Controller, status_message
 
 FAN = "fan.tent_3x3_2_exhaust"
 CONNECTED = "binary_sensor.ac_infinity_controller_connected"
+TEMPERATURE = "sensor.ac_infinity_controller_temperature"
+HUMIDITY = "sensor.ac_infinity_controller_humidity"
+MISSING = -0x8000
 
 
 @pytest.fixture(autouse=True)
@@ -228,7 +239,83 @@ async def test_the_fan_entity_id_is_the_one_the_exhaust_automation_uses(
         entry.entity_id
         for entry in er.async_entries_for_config_entry(er.async_get(hass), bench.entry.entry_id)
     }
-    assert ids == {FAN, CONNECTED}
+    assert ids == {FAN, CONNECTED, TEMPERATURE, HUMIDITY}
+
+
+async def test_the_probe_shows_the_readings_of_the_status_message(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    assert state(hass, TEMPERATURE) == state(hass, HUMIDITY) == STATE_UNAVAILABLE
+    await bench.attach()
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) != STATE_UNAVAILABLE)
+    assert (state(hass, TEMPERATURE), state(hass, HUMIDITY)) == ("22.49", "42.89")
+    attributes = hass.states.get(TEMPERATURE).attributes
+    assert (attributes["device_class"], attributes["state_class"]) == ("temperature", "measurement")
+    assert attributes["unit_of_measurement"] == "°C"
+    assert hass.states.get(HUMIDITY).attributes["unit_of_measurement"] == "%"
+
+
+async def test_every_status_message_is_a_state_even_when_several_arrive_at_once(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    controller = Controller()
+    controller.send_status = False
+    await bench.attach(controller)
+    assert state(hass, TEMPERATURE) == STATE_UNAVAILABLE
+    seen: dict[str, list[str]] = {TEMPERATURE: [], HUMIDITY: []}
+    async_track_state_change_event(
+        hass,
+        list(seen),
+        callback(lambda event: seen[event.data["entity_id"]].append(event.data["new_state"].state)),
+    )
+    controller.send(b"".join(status_message(2000 + n, 5000 - n) for n in range(5)))
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) == "20.04")
+    assert seen[TEMPERATURE] == ["20.0", "20.01", "20.02", "20.03", "20.04"]
+    assert seen[HUMIDITY] == ["50.0", "49.99", "49.98", "49.97", "49.96"]
+
+
+async def test_a_missing_reading_is_unknown_and_leaves_the_other_one(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    controller = Controller()
+    controller.status = status_message(MISSING, 4289)
+    await bench.attach(controller)
+    await wait_for(hass, lambda: state(hass, HUMIDITY) == "42.89")
+    assert state(hass, TEMPERATURE) == STATE_UNKNOWN
+
+
+async def test_the_probe_is_unavailable_after_a_disconnect_until_a_new_reading(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    controller = await bench.attach()
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) == "22.49")
+    await controller.disconnect()
+    await wait_for(hass, lambda: not bench.hub.connected)
+    assert state(hass, TEMPERATURE) == state(hass, HUMIDITY) == STATE_UNAVAILABLE
+    quiet = Controller()
+    quiet.send_status = False
+    await bench.attach(quiet)
+    assert state(hass, TEMPERATURE) == state(hass, HUMIDITY) == STATE_UNAVAILABLE
+    quiet.send(status_message(-550, 100))
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) == "-5.5")
+    assert state(hass, HUMIDITY) == "1.0"
+
+
+async def test_a_connection_that_replaces_another_does_not_show_its_reading(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    await bench.attach()
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) == "22.49")
+    quiet = Controller()
+    quiet.send_status = False
+    await bench.attach(quiet)
+    await wait_for(hass, lambda: state(hass, TEMPERATURE) == STATE_UNAVAILABLE)
+    assert state(hass, CONNECTED) == STATE_ON
 
 
 async def test_listening_is_retried_until_the_address_is_free(

@@ -25,7 +25,13 @@ from custom_components.ac_infinity_local.messages import (
     settings_reply_body,
 )
 
-STATUS = STATUS_PREFIX + bytes(STATUS_LENGTH - len(STATUS_PREFIX))
+
+def status_message(temperature: int = 2249, humidity: int = 4289) -> bytes:
+    body = bytearray(STATUS_LENGTH)
+    body[: len(STATUS_PREFIX)] = STATUS_PREFIX
+    body[8:10] = temperature.to_bytes(2, "big", signed=True)
+    body[10:12] = humidity.to_bytes(2, "big", signed=True)
+    return bytes(body)
 
 
 @dataclass
@@ -57,6 +63,7 @@ class Controller:
         self.silent_kinds: set[int] = set()
         self.silent_after_setup = False
         self.send_status = True
+        self.status = status_message()
         self.wrong_ack = False
         self.apply_settings = True
         self.damage_next_reply = False
@@ -74,6 +81,10 @@ class Controller:
             self._writer.close()
         if self._task is not None:
             await self._task
+
+    def send(self, data: bytes) -> None:
+        assert self._writer is not None
+        self._writer.write(data)
 
     def kinds(self) -> list[int]:
         return [frame.kind for frame in self.received]
@@ -104,7 +115,7 @@ class Controller:
             reply = reply[:-1] + bytes([reply[-1] ^ 0x01])
         writer.write(reply)
         if frame.kind == KIND_KEEPALIVE and self.send_status:
-            writer.write(STATUS)
+            writer.write(self.status)
 
     def _body(self, frame: Frame) -> bytes:
         if frame.kind == KIND_READ:

@@ -20,6 +20,7 @@ class Server:
         on_report: Callable[[int, PortReport], None] | None = None,
         on_connected: Callable[[Session], None] | None = None,
         on_disconnected: Callable[[], None] | None = None,
+        on_climate: Callable[[], None] | None = None,
     ) -> None:
         self._host = host
         self._port = port
@@ -29,6 +30,7 @@ class Server:
         self._on_report = on_report
         self._on_connected = on_connected
         self._on_disconnected = on_disconnected
+        self._on_climate = on_climate
         self._server: asyncio.Server | None = None
         self.session: Session | None = None
 
@@ -67,6 +69,7 @@ class Server:
             self._clock,
             self._on_report,
             on_ready=lambda: self._ready(session),
+            on_climate=self._on_climate,
         )
         previous, self.session = self.session, session
         if previous is not None:

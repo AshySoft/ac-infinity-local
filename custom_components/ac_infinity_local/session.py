@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
-from .frames import SERVER, Frame, ProtocolError, Reader
+from .frames import SERVER, Frame, ProtocolError, Reader, Status
 from .messages import (
     FIRST_PORT,
     KIND_KEEPALIVE,
@@ -13,7 +13,9 @@ from .messages import (
     KIND_SET,
     LAST_PORT,
     MAX_LEVEL,
+    Climate,
     PortReport,
+    parse_climate,
     parse_report,
     plan_command,
     read_body,
@@ -69,6 +71,7 @@ class Session:
         clock: Callable[[], datetime] = datetime.now,
         on_report: Callable[[int, PortReport], None] | None = None,
         on_ready: Callable[[], None] | None = None,
+        on_climate: Callable[[], None] | None = None,
     ) -> None:
         self._reader = reader
         self._writer = writer
@@ -80,6 +83,7 @@ class Session:
         self._clock = clock
         self._on_report = on_report
         self._on_ready = on_ready
+        self._on_climate = on_climate
         self._counter = 0
         self._waiting: dict[int, asyncio.Future[Frame]] = {}
         self._request_lock = asyncio.Lock()
@@ -88,6 +92,7 @@ class Session:
         self._group: asyncio.TaskGroup | None = None
         self._confirming: dict[int, asyncio.Task[None]] = {}
         self.reports: dict[int, PortReport] = {}
+        self.climate: Climate | None = None
         self.ready = asyncio.Event()
         self.error: BaseException | None = None
 
@@ -144,11 +149,18 @@ class Session:
             for message in decoder.feed(data):
                 if isinstance(message, Frame):
                     self._deliver(message)
+                elif isinstance(message, Status):
+                    self._take_status(message)
 
     def _deliver(self, frame: Frame) -> None:
         future = self._waiting.pop(frame.counter, None)
         if future is not None and not future.done():
             future.set_result(frame)
+
+    def _take_status(self, status: Status) -> None:
+        self.climate = parse_climate(status.data)
+        if self._on_climate is not None:
+            self._on_climate()
 
     async def _drive(self) -> None:
         for request in setup_requests(self._clock()):

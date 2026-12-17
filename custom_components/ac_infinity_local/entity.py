@@ -9,12 +9,32 @@ from .const import CONTROLLER_MODEL, DOMAIN, MANUFACTURER
 from .hub import Hub
 
 
-class PortEntity(Entity):
+class HubEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, hub: Hub, entry_id: str, port: int, name: str) -> None:
+    def __init__(self, hub: Hub) -> None:
         self._hub = hub
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._hub.async_add_listener(self.async_write_ha_state))
+
+
+class ControllerEntity(HubEntity):
+    def __init__(self, hub: Hub, entry_id: str, key: str) -> None:
+        super().__init__(hub)
+        self._attr_unique_id = f"{entry_id}-{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            name="AC Infinity Controller",
+            manufacturer=MANUFACTURER,
+            model=CONTROLLER_MODEL,
+        )
+
+
+class PortEntity(HubEntity):
+    def __init__(self, hub: Hub, entry_id: str, port: int, name: str) -> None:
+        super().__init__(hub)
         self._port = port
         fields: dict[str, Any] = {
             "identifiers": {(DOMAIN, f"{entry_id}-{port}")},
@@ -34,6 +54,3 @@ class PortEntity(Entity):
     def level(self) -> int | None:
         report = self._hub.reports.get(self._port)
         return None if report is None else report.level
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._hub.async_add_listener(self.async_write_ha_state))

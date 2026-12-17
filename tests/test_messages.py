@@ -11,9 +11,11 @@ from custom_components.ac_infinity_local.messages import (
     KIND_READ,
     MODE_OFF,
     MODE_ON,
+    Climate,
     PortReport,
     Step,
     clock_body,
+    parse_climate,
     parse_entries,
     parse_report,
     plan_command,
@@ -103,3 +105,16 @@ def test_a_command_plans_the_frames_of_the_design(
     report: PortReport, level: int, steps: list[Step]
 ) -> None:
     assert plan_command(report, level, on_gap=2.0, off_gap=1.0) == steps
+
+
+def test_the_readings_of_the_probe_are_read_from_a_status_message_of_the_controller() -> None:
+    status = bytes.fromhex(
+        "1eff020907304c4108c910c1007c00000602"
+        "0000000013ec000100000000ffff000100000000ffff000100000000ffff000100000000"
+    )
+    assert parse_climate(status) == Climate(temperature=22.49, humidity=42.89)
+
+
+def test_a_reading_the_controller_does_not_have_is_none() -> None:
+    missing = bytes(8) + bytes.fromhex("80008000") + bytes(42)
+    assert parse_climate(missing) == Climate(temperature=None, humidity=None)

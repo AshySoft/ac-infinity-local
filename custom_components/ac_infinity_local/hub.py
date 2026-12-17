@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 
 from .const import CONF_PORTS, RETRY_SECONDS
-from .messages import PortReport
+from .messages import Climate, PortReport
 from .server import Server
 from .session import DEFAULT_TIMING, Session, SessionError, Timing
 
@@ -50,6 +50,7 @@ class Hub:
             on_report=self._on_report,
             on_connected=self._on_connected,
             on_disconnected=self._on_disconnected,
+            on_climate=self._notify,
         )
 
     @property
@@ -59,6 +60,11 @@ class Hub:
     @property
     def listening(self) -> bool:
         return self._listening
+
+    @property
+    def climate(self) -> Climate | None:
+        session = self._server.session
+        return None if session is None else session.climate
 
     async def async_start(self) -> None:
         await self._listen()
