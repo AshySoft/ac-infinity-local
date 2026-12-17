@@ -1,6 +1,10 @@
 {
   "domain": "ac_infinity_local",
   "name": "AC Infinity Local",
+  "after_dependencies": [
+    "bluetooth_adapters",
+    "network"
+  ],
   "codeowners": [],
   "config_flow": true,
   "documentation": "https://github.com/AshySoft/ac-infinity-local",

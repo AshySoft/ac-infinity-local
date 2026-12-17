@@ -12,13 +12,46 @@
           "port_3": "Name of port 3",
           "port_4": "Name of port 4"
         }
+      },
+      "controller": {
+        "title": "The controller",
+        "description": "The controller connects to this Home Assistant once it has been paired with your WiFi network and given this machine's address.",
+        "menu_options": {
+          "find": "Pair the controller now",
+          "paired": "The controller is already paired"
+        }
+      },
+      "find": {
+        "title": "Start pairing",
+        "description": "Hold the controller's Port button for 5 seconds, until its Bluetooth symbol flashes. The controller leaves its WiFi network until the pairing is done. Then submit."
+      },
+      "pair": {
+        "title": "Pair the controller",
+        "description": "The controller joins this WiFi network and connects to the server address. The password is used once and is not kept.",
+        "data": {
+          "controller": "Controller",
+          "wifi_name": "WiFi network name",
+          "password": "WiFi password",
+          "server_address": "Server address"
+        },
+        "data_description": {
+          "wifi_name": "A 2.4 GHz network.",
+          "server_address": "The address of this Home Assistant machine on your network. It must stay the same."
+        }
       }
     },
     "error": {
-      "no_ports": "Name at least one port."
+      "no_ports": "Name at least one port.",
+      "no_bluetooth": "Bluetooth is not set up in Home Assistant.",
+      "no_controller": "No controller in pairing mode was found. Hold its Port button for 5 seconds and submit again.",
+      "cannot_connect": "The Bluetooth connection to the controller failed. Move the Bluetooth adapter closer or start pairing again.",
+      "wifi_failed": "The controller did not join the WiFi network. Check the name and the password.",
+      "pairing_failed": "The controller did not complete the pairing. Start pairing again.",
+      "bad_value": "A network name is 1 to 32 characters, a password 8 to 63, and the server address must not be empty."
     },
     "abort": {
-      "single_instance_allowed": "Only one controller is supported."
+      "single_instance_allowed": "Only one controller is supported.",
+      "reconfigure_successful": "The controller is paired."
     }
   },
   "options": {

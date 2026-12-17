@@ -265,9 +265,13 @@ async def test_the_config_flow_asks_for_the_ports_and_makes_the_entry(
     )
     assert empty["type"] is FlowResultType.FORM
     assert empty["errors"] == {"base": "no_ports"}
-    done = await hass.config_entries.flow.async_configure(
+    menu = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {CONF_HOST: "127.0.0.1", CONF_PORT: 0, "port_1": " tent_3x3_2_exhaust "},
+    )
+    assert menu["type"] is FlowResultType.MENU
+    done = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "paired"}
     )
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert done["data"] == {

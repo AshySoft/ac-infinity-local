@@ -2,6 +2,9 @@ from __future__ import annotations
 
 DOMAIN = "ac_infinity_local"
 CONF_PORTS = "ports"
+CONF_CONTROLLER = "controller"
+CONF_WIFI_NAME = "wifi_name"
+CONF_SERVER = "server_address"
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 6665
 RETRY_SECONDS = 30

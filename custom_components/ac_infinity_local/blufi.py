@@ -34,6 +34,10 @@ class PairingError(Exception):
     pass
 
 
+class NotConnected(PairingError):
+    pass
+
+
 @dataclass(frozen=True)
 class Reply:
     kind: int
@@ -141,7 +145,7 @@ async def pair(
     await write(connect)
     report = wifi_report(await wait_for(DATA, SUBTYPE_REPORT))
     if not report.connected:
-        raise PairingError(f"the controller is {report.state_text}")
+        raise NotConnected(f"the controller is {report.state_text}")
     await asyncio.sleep(gap)
     await write(server_frame)
     wanted = server.encode()

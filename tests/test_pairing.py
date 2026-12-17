@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import asyncio
-import io
+from dataclasses import dataclass
 
 import pytest
 
-from pairing.blufi import (
+from custom_components.ac_infinity_local.blufi import (
     CONTROL,
     DATA,
+    NOTIFY_UUID,
     SUBTYPE_ACK,
     SUBTYPE_REPORT,
+    WRITE_UUID,
+    NotConnected,
     PairingError,
     Reply,
     frame,
@@ -18,6 +21,7 @@ from pairing.blufi import (
     parse_reply,
     wifi_report,
 )
+from custom_components.ac_infinity_local.pairing import Found, exchange, find_controllers
 
 NAME = "Tent-Controller"
 PASSWORD = "0123456789abcdef0123456789abcdef"
@@ -129,7 +133,7 @@ async def test_the_name_waits_for_the_acknowledgement() -> None:
 
 async def test_the_server_is_not_sent_to_a_controller_that_did_not_connect() -> None:
     controller = ScriptedController({MODE_FRAME[:1]: [ACK], CONNECT_FRAME[:1]: [NOT_CONNECTED]})
-    with pytest.raises(PairingError, match="not connected"):
+    with pytest.raises(NotConnected, match="not connected"):
         await pair(controller.write, controller.replies, NAME, PASSWORD, SERVER, **QUICK)
     assert controller.written[-1] == CONNECT_FRAME
 
@@ -148,35 +152,55 @@ async def test_pairing_fails_when_the_server_is_not_repeated() -> None:
         await pair(controller.write, controller.replies, NAME, PASSWORD, SERVER, **QUICK)
 
 
-def run_program(monkeypatch: pytest.MonkeyPatch, password: str, *arguments: str) -> int:
-    from pairing import __main__ as program
-
-    class NothingFound:
-        @staticmethod
-        async def find_device_by_address(address: str, **options: float) -> None:
-            return None
-
-    monkeypatch.setattr(program, "BleakScanner", NothingFound)
-    monkeypatch.setattr("sys.argv", ["pairing", *arguments])
-    monkeypatch.setattr("sys.stdin", io.StringIO(password + "\n"))
-    return program.main()
+@dataclass
+class Advert:
+    address: str
+    manufacturer_data: dict[int, bytes]
 
 
-def test_the_program_refuses_a_bad_value_before_it_looks_for_the_controller(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    status = run_program(
-        monkeypatch, "short", "--address", "02:00:00:00:00:02", "--name", NAME, "--server", SERVER
+def advert_data(suffix: bytes, kind: int) -> bytes:
+    return bytes.fromhex("020000000002") + suffix + bytes([7, kind]) + bytes(14)
+
+
+def test_the_controllers_found_are_the_advertisers_of_its_type() -> None:
+    adverts = [
+        Advert("02:00:00:00:00:09", {2306: advert_data(b"ZZZZZ", 11)}),
+        Advert("02:00:00:00:00:02", {2306: advert_data(b"ABCDE", 11)}),
+        Advert("02:00:00:00:00:02", {2306: advert_data(b"ABCDE", 11)}),
+        Advert("02:00:00:00:00:03", {2306: advert_data(b"OTHER", 18)}),
+        Advert("02:00:00:00:00:04", {2306: b"\x00" * 5}),
+        Advert("02:00:00:00:00:05", {76: advert_data(b"APPLE", 11)}),
+        Advert("02:00:00:00:00:06", {}),
+    ]
+    assert find_controllers(adverts) == [
+        Found("02:00:00:00:00:02", "Controller 69 Pro ABCDE (02:00:00:00:00:02)"),
+        Found("02:00:00:00:00:09", "Controller 69 Pro ZZZZZ (02:00:00:00:00:09)"),
+    ]
+    assert find_controllers([]) == []
+
+
+class BluetoothClient:
+    def __init__(self, answers: dict[bytes, list[bytes]]) -> None:
+        self.answers = answers
+        self.written: list[tuple[str, bytes, bool]] = []
+        self.notify: tuple[str, object] | None = None
+
+    async def start_notify(self, uuid: str, handler) -> None:
+        self.notify = (uuid, handler)
+
+    async def write_gatt_char(self, uuid: str, data: bytes, response: bool) -> None:
+        self.written.append((uuid, data, response))
+        assert self.notify is not None
+        for answer in self.answers.get(data[:1], []):
+            self.notify[1](None, bytearray(answer))
+
+
+async def test_the_exchange_writes_to_the_pairing_service_and_hears_its_notifications() -> None:
+    client = BluetoothClient(
+        {MODE_FRAME[:1]: [ACK], CONNECT_FRAME[:1]: [REPORT], SERVER_FRAME[:1]: [SERVER_ECHO]}
     )
-    assert status == 2
-    assert "8 to 63" in capsys.readouterr().out
-
-
-def test_the_program_says_how_to_start_pairing_when_the_controller_is_not_found(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    status = run_program(
-        monkeypatch, PASSWORD, "--address", "02:00:00:00:00:02", "--name", NAME, "--server", SERVER
-    )
-    assert status == 2
-    assert "Port button" in capsys.readouterr().out
+    report = await exchange(client, NAME, PASSWORD, SERVER)
+    assert report.connected
+    assert client.notify is not None and client.notify[0] == NOTIFY_UUID
+    assert [data for _, data, _ in client.written] == pairing_frames(NAME, PASSWORD, SERVER)
+    assert all(uuid == WRITE_UUID and response for uuid, _, response in client.written)
