@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
 from typing import Any
 
@@ -19,13 +19,14 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components import ac_infinity_local as integration
-from custom_components.ac_infinity_local.const import CONF_PORTS, DOMAIN, RETRY_SECONDS
+from custom_components.ac_infinity_local.const import CONF_PORTS, DOMAIN, PROBE, RETRY_SECONDS
 from custom_components.ac_infinity_local.hub import Hub
 from custom_components.ac_infinity_local.messages import KIND_SET, MODE_OFF, MODE_ON
 
@@ -34,8 +35,8 @@ from .simulator import Controller, status_message
 
 FAN = "fan.tent_3x3_2_exhaust"
 CONNECTED = "binary_sensor.ac_infinity_controller_connected"
-TEMPERATURE = "sensor.ac_infinity_controller_temperature"
-HUMIDITY = "sensor.ac_infinity_controller_humidity"
+TEMPERATURE = "sensor.ac_infinity_probe_temperature"
+HUMIDITY = "sensor.ac_infinity_probe_humidity"
 MISSING = -0x8000
 
 
@@ -60,7 +61,12 @@ class Bench:
         assert self.entry is not None
         return self.entry.runtime_data
 
-    async def start(self, ports: dict[str, str] | None = None, port: int = 0) -> Hub:
+    async def start(
+        self,
+        ports: dict[str, str] | None = None,
+        port: int = 0,
+        before: Callable[[MockConfigEntry], None] | None = None,
+    ) -> Hub:
         self.entry = MockConfigEntry(
             domain=DOMAIN,
             data={
@@ -70,6 +76,8 @@ class Bench:
             },
         )
         self.entry.add_to_hass(self.hass)
+        if before is not None:
+            before(self.entry)
         assert await self.hass.config_entries.async_setup(self.entry.entry_id)
         await self.hass.async_block_till_done()
         return self.hub
@@ -242,6 +250,46 @@ async def test_the_fan_entity_id_is_the_one_the_exhaust_automation_uses(
     assert ids == {FAN, CONNECTED, TEMPERATURE, HUMIDITY}
 
 
+def device_of(hass: HomeAssistant, entity_id: str) -> dr.DeviceEntry:
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry is not None and entry.device_id is not None, entity_id
+    device = dr.async_get(hass).async_get(entry.device_id)
+    assert device is not None
+    return device
+
+
+async def test_the_probe_is_a_device_of_its_own_linked_to_the_controller(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    probe, controller = device_of(hass, TEMPERATURE), device_of(hass, CONNECTED)
+    assert device_of(hass, HUMIDITY) == probe
+    assert probe.identifiers == {(DOMAIN, f"{bench.entry.entry_id}-{PROBE}")}
+    assert (probe.name, probe.model) == ("AC Infinity Probe", "UIS Controller 69 Pro probe")
+    assert probe.via_device_id == controller.id
+    assert controller.name == "AC Infinity Controller"
+
+
+async def test_an_earlier_install_keeps_its_entity_ids_on_the_probe_device(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    def renamed(entry: MockConfigEntry) -> None:
+        for key, object_id in (("temperature", "lung_room_temp"), ("humidity", "lung_room_rh")):
+            er.async_get(hass).async_get_or_create(
+                "sensor",
+                DOMAIN,
+                f"{entry.entry_id}-{key}",
+                suggested_object_id=object_id,
+                config_entry=entry,
+            )
+
+    await bench.start(before=renamed)
+    probe = device_of(hass, "sensor.lung_room_temp")
+    assert device_of(hass, "sensor.lung_room_rh") == probe
+    assert probe.name == "AC Infinity Probe"
+    assert hass.states.get(TEMPERATURE) is None
+
+
 async def test_the_probe_shows_the_readings_of_the_status_message(
     hass: HomeAssistant, bench: Bench
 ) -> None:
@@ -400,6 +448,7 @@ async def test_removing_a_port_in_the_options_removes_its_device_and_entities(
     assert hass.states.get(FAN) is not None
     registry = er.async_get(hass)
     assert registry.async_get("fan.tent_3x3_1_exhaust") is None
+    assert device_of(hass, TEMPERATURE).name == "AC Infinity Probe"
 
 
 async def test_the_options_flow_refuses_no_ports(hass: HomeAssistant, bench: Bench) -> None:

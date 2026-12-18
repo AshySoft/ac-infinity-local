@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AcInfinityConfigEntry
-from .entity import ControllerEntity
+from .entity import ProbeEntity
 from .hub import Hub
 from .messages import Climate
 
@@ -54,7 +54,7 @@ async def async_setup_entry(
     )
 
 
-class ProbeSensor(ControllerEntity, SensorEntity):
+class ProbeSensor(ProbeEntity, SensorEntity):
     entity_description: ProbeDescription
 
     def __init__(self, hub: Hub, entry_id: str, description: ProbeDescription) -> None:

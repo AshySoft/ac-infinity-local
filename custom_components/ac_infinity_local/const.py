@@ -11,3 +11,6 @@ RETRY_SECONDS = 30
 LEVEL_STEP = 10
 MANUFACTURER = "AC Infinity"
 CONTROLLER_MODEL = "UIS Controller 69 Pro"
+CONTROLLER_NAME = "AC Infinity Controller"
+PROBE_NAME = "AC Infinity Probe"
+PROBE = "probe"

@@ -2,7 +2,7 @@
 
 A Home Assistant integration that controls an AC Infinity UIS Controller 69 Pro over WiFi without the vendor's cloud.
 
-The controller keeps a TCP connection open to a server whose address it is given when it is paired. This integration is that server, and it also pairs the controller from Home Assistant's own forms. Each fan port gets an on and off switch and a fan level from 0 to 10, readable and writable. The temperature and humidity of the controller's probe are sensors, updated whenever the controller sends them.
+The controller keeps a TCP connection open to a server whose address it is given when it is paired. This integration is that server, and it also pairs the controller from Home Assistant's own forms. Each fan port gets an on and off switch and a fan level from 0 to 10, readable and writable. The temperature and humidity of the controller's probe are sensors on a device of their own, updated whenever the controller sends them.
 
 It has run with one controller, on firmware 3.2.56. This project is not affiliated with AC Infinity.
 
