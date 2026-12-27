@@ -19,8 +19,6 @@ FAST = Timing(
     keepalive_interval=0.05,
     silence_limit=2.0,
     read_delay=0.01,
-    on_gap=0.02,
-    off_gap=0.01,
 )
 
 

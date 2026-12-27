@@ -52,11 +52,10 @@ class Climate:
 
 
 @dataclass(frozen=True)
-class Step:
+class Settings:
     flag: int
     speed: int
     mode: int
-    pause: float
 
 
 def read_body(port: int) -> bytes:
@@ -125,21 +124,9 @@ def parse_climate(status: bytes) -> Climate:
     return Climate(temperature=reading(TEMPERATURE_AT), humidity=reading(HUMIDITY_AT))
 
 
-def plan_command(report: PortReport, level: int, on_gap: float, off_gap: float) -> list[Step]:
+def plan_command(report: PortReport, level: int) -> Settings | None:
     if level == 0:
-        if report.mode == MODE_OFF:
-            return []
-        return [
-            Step(1, 0, MODE_ON, off_gap),
-            Step(1, 0, MODE_OFF, off_gap),
-            Step(0, 0, MODE_OFF, 0),
-        ]
-    if report.mode != MODE_ON:
-        return [
-            Step(1, 0, MODE_OFF, on_gap),
-            Step(1, 0, MODE_ON, on_gap),
-            Step(1, level, MODE_ON, 0),
-        ]
-    if report.speed == level:
-        return []
-    return [Step(1, level, MODE_ON, 0)]
+        return None if report.mode == MODE_OFF else Settings(0, 0, MODE_OFF)
+    if report == PortReport(MODE_ON, level):
+        return None
+    return Settings(1, level, MODE_ON)

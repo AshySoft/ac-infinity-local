@@ -54,8 +54,6 @@ class Timing:
     keepalive_interval: float = 15.0
     silence_limit: float = 45.0
     read_delay: float = 1.0
-    on_gap: float = 2.0
-    off_gap: float = 1.0
 
 
 DEFAULT_TIMING = Timing()
@@ -121,19 +119,15 @@ class Session:
             raise ConnectionLost("no controller connection is ready")
         async with self._command_lock:
             report = self.reports.get(port) or await self._read_port(port)
-            steps = plan_command(report, level, self._timing.on_gap, self._timing.off_gap)
-            for index, step in enumerate(steps):
-                body = settings_body(step.flag, step.speed, step.mode, port)
-                reply = await self._request(SERVER, KIND_SET, body)
-                if reply.body != settings_reply_body(port):
-                    raise CommandError(
-                        "the controller's reply to a setting was not the expected one"
-                    )
-                if index < len(steps) - 1:
-                    await asyncio.sleep(step.pause)
-            if steps:
-                self._accept(port, PortReport(mode=steps[-1].mode, speed=steps[-1].speed))
-                self._confirm_later(port)
+            settings = plan_command(report, level)
+            if settings is None:
+                return
+            body = settings_body(settings.flag, settings.speed, settings.mode, port)
+            reply = await self._request(SERVER, KIND_SET, body)
+            if reply.body != settings_reply_body(port):
+                raise CommandError("the controller's reply to a setting was not the expected one")
+            self._accept(port, PortReport(mode=settings.mode, speed=settings.speed))
+            self._confirm_later(port)
 
     async def _read_loop(self) -> None:
         decoder = Reader()

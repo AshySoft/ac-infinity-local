@@ -88,43 +88,19 @@ async def test_the_keepalive_repeats_and_reads_the_ports_each_time(harness: Harn
     await controller.disconnect()
 
 
-async def test_a_port_set_on_gets_the_three_frames_of_the_design(harness: Harness) -> None:
+async def test_a_port_set_on_changed_and_set_off_gets_one_frame_each(harness: Harness) -> None:
     controller = Controller()
     session = await harness.attach(controller)
-    await session.set_port(1, 3)
+    reports = []
+    for level in (3, 6, 0):
+        await session.set_port(1, level)
+        reports.append(session.reports[1])
     assert controller.settings == [
-        Setting(1, 1, 0, MODE_OFF),
-        Setting(1, 1, 0, MODE_ON),
         Setting(1, 1, 3, MODE_ON),
-    ]
-    assert session.reports[1] == PortReport(MODE_ON, 3)
-    assert session.reports[1].level == 3
-    await controller.disconnect()
-
-
-async def test_a_port_set_off_gets_the_three_frames_of_the_design(harness: Harness) -> None:
-    controller = Controller()
-    session = await harness.attach(controller)
-    await session.set_port(1, 3)
-    controller.settings.clear()
-    await session.set_port(1, 0)
-    assert controller.settings == [
-        Setting(1, 1, 0, MODE_ON),
-        Setting(1, 1, 0, MODE_OFF),
+        Setting(1, 1, 6, MODE_ON),
         Setting(1, 0, 0, MODE_OFF),
     ]
-    assert session.reports[1] == PortReport(MODE_OFF, 0)
-    await controller.disconnect()
-
-
-async def test_a_level_change_on_a_port_that_is_on_gets_one_frame(harness: Harness) -> None:
-    controller = Controller()
-    session = await harness.attach(controller)
-    await session.set_port(1, 3)
-    controller.settings.clear()
-    await session.set_port(1, 6)
-    assert controller.settings == [Setting(1, 1, 6, MODE_ON)]
-    assert session.reports[1].level == 6
+    assert reports == [PortReport(MODE_ON, 3), PortReport(MODE_ON, 6), PortReport(MODE_OFF, 0)]
     await controller.disconnect()
 
 
@@ -147,8 +123,6 @@ SLOW_CONFIRM = Timing(
     keepalive_interval=30.0,
     silence_limit=5.0,
     read_delay=0.3,
-    on_gap=0.01,
-    off_gap=0.01,
 )
 
 
@@ -327,8 +301,6 @@ def test_the_timing_defaults_are_those_of_the_design() -> None:
     assert timing.silence_limit == 45.0
     assert timing.setup_gap == 0.1
     assert timing.read_delay == 1.0
-    assert timing.on_gap == 2.0
-    assert timing.off_gap == 1.0
     assert FAST.reply_timeout < timing.reply_timeout
 
 

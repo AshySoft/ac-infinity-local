@@ -13,7 +13,7 @@ from custom_components.ac_infinity_local.messages import (
     MODE_ON,
     Climate,
     PortReport,
-    Step,
+    Settings,
     clock_body,
     parse_climate,
     parse_entries,
@@ -90,21 +90,22 @@ def test_a_read_asks_for_the_port_after_the_all_tags_entry() -> None:
 
 
 @pytest.mark.parametrize(
-    ("report", "level", "steps"),
+    ("report", "level", "settings"),
     [
-        (PortReport(MODE_OFF, 0), 3, [Step(1, 0, 1, 2.0), Step(1, 0, 2, 2.0), Step(1, 3, 2, 0)]),
-        (PortReport(MODE_ON, 5), 0, [Step(1, 0, 2, 1.0), Step(1, 0, 1, 1.0), Step(0, 0, 1, 0)]),
-        (PortReport(MODE_ON, 5), 8, [Step(1, 8, 2, 0)]),
-        (PortReport(MODE_ON, 5), 5, []),
-        (PortReport(MODE_OFF, 5), 0, []),
-        (PortReport(3, 4), 0, [Step(1, 0, 2, 1.0), Step(1, 0, 1, 1.0), Step(0, 0, 1, 0)]),
-        (PortReport(3, 4), 4, [Step(1, 0, 1, 2.0), Step(1, 0, 2, 2.0), Step(1, 4, 2, 0)]),
+        (PortReport(MODE_OFF, 0), 3, Settings(1, 3, MODE_ON)),
+        (PortReport(MODE_OFF, 3), 3, Settings(1, 3, MODE_ON)),
+        (PortReport(MODE_ON, 5), 0, Settings(0, 0, MODE_OFF)),
+        (PortReport(MODE_ON, 5), 8, Settings(1, 8, MODE_ON)),
+        (PortReport(MODE_ON, 5), 5, None),
+        (PortReport(MODE_OFF, 5), 0, None),
+        (PortReport(3, 4), 0, Settings(0, 0, MODE_OFF)),
+        (PortReport(3, 4), 4, Settings(1, 4, MODE_ON)),
     ],
 )
-def test_a_command_plans_the_frames_of_the_design(
-    report: PortReport, level: int, steps: list[Step]
+def test_a_command_plans_the_settings_of_the_design(
+    report: PortReport, level: int, settings: Settings | None
 ) -> None:
-    assert plan_command(report, level, on_gap=2.0, off_gap=1.0) == steps
+    assert plan_command(report, level) == settings
 
 
 def test_the_readings_of_the_probe_are_read_from_a_status_message_of_the_controller() -> None:
