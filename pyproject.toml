@@ -7,6 +7,10 @@ requires-python = ">=3.14"
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "pytest-homeassistant-custom-component", "ruff"]
 
+[tool.uv]
+# The test plugin patches habluetooth.util.recover_adapter, which 10 does not have.
+constraint-dependencies = ["habluetooth<10"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
