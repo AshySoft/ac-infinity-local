@@ -14,20 +14,30 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .blufi import NotConnected, PairingError, pairing_frames
 from .const import (
     CONF_CONTROLLER,
     CONF_CONTROLLER_ADDRESS,
+    CONF_KINDS,
     CONF_PORTS,
     CONF_SERVER,
     CONF_WIFI_NAME,
     DEFAULT_HOST,
     DEFAULT_PORT,
     DOMAIN,
+    KIND_FAN,
+    KINDS,
 )
-from .hub import ports_of
+from .hub import kinds_of, ports_of
 from .messages import FIRST_PORT, LAST_PORT
 from .pairing import (
     BluetoothFailed,
@@ -43,20 +53,33 @@ def port_field(number: int) -> str:
     return f"port_{number}"
 
 
-def ports_from_input(user_input: dict[str, Any]) -> dict[str, str]:
+def kind_field(number: int) -> str:
+    return f"kind_{number}"
+
+
+def ports_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """The named ports and their kinds as the entry keeps them, empty when no port is named."""
     ports: dict[str, str] = {}
+    kinds: dict[str, str] = {}
     for number in range(FIRST_PORT, LAST_PORT + 1):
         name = (user_input.get(port_field(number)) or "").strip()
         if name:
             ports[str(number)] = name
-    return ports
+            kinds[str(number)] = user_input[kind_field(number)]
+    return {CONF_PORTS: ports, CONF_KINDS: kinds} if ports else {}
 
 
-def port_schema(current: dict[int, str]) -> dict[Any, Any]:
+def port_schema(names: dict[int, str], kinds: dict[int, str]) -> dict[Any, Any]:
+    kind = SelectSelector(
+        SelectSelectorConfig(
+            options=list(KINDS), mode=SelectSelectorMode.DROPDOWN, translation_key="kind"
+        )
+    )
     schema: dict[Any, Any] = {}
     for number in range(FIRST_PORT, LAST_PORT + 1):
-        key = vol.Optional(port_field(number), description={"suggested_value": current.get(number)})
+        key = vol.Optional(port_field(number), description={"suggested_value": names.get(number)})
         schema[key] = str
+        schema[vol.Required(kind_field(number), default=kinds.get(number, KIND_FAN))] = kind
     return schema
 
 
@@ -80,7 +103,7 @@ class AcInfinityConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._data = {
                     CONF_HOST: user_input[CONF_HOST],
                     CONF_PORT: user_input[CONF_PORT],
-                    CONF_PORTS: ports,
+                    **ports,
                 }
                 return await self.async_step_controller()
             errors["base"] = "no_ports"
@@ -89,7 +112,7 @@ class AcInfinityConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
                 int, vol.Range(min=0, max=65535)
             ),
-            **port_schema({1: ""}),
+            **port_schema({1: ""}, {}),
         }
         return self.async_show_form(step_id="user", data_schema=vol.Schema(schema), errors=errors)
 
@@ -203,7 +226,7 @@ class AcInfinityOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             ports = ports_from_input(user_input)
             if ports:
-                return self.async_create_entry(data={CONF_PORTS: ports})
+                return self.async_create_entry(data=ports)
             errors["base"] = "no_ports"
-        schema = vol.Schema(port_schema(ports_of(self.config_entry)))
+        schema = vol.Schema(port_schema(ports_of(self.config_entry), kinds_of(self.config_entry)))
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

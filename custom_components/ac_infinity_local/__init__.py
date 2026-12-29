@@ -4,12 +4,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
-from .const import CONTROLLER_MODEL, CONTROLLER_NAME, DOMAIN, MANUFACTURER, PROBE
+from .const import CONTROLLER_MODEL, CONTROLLER_NAME, DOMAIN, KINDS, MANUFACTURER, PROBE
 from .hub import Hub
 from .session import DEFAULT_TIMING
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN, Platform.LIGHT, Platform.SENSOR]
 TIMING = DEFAULT_TIMING
 
 type AcInfinityConfigEntry = ConfigEntry[Hub]
@@ -27,6 +28,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AcInfinityConfigEntry) -
     )
     hub.controller_device_id = controller.id
     _remove_other_devices(hass, entry, hub.ports)
+    _remove_other_kinds(hass, entry, hub.kinds)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await hub.async_start()
     return True
@@ -54,3 +56,17 @@ def _remove_other_devices(
             domain == DOMAIN and identifier not in kept for domain, identifier in device.identifiers
         ):
             registry.async_remove_device(device.id)
+
+
+def _remove_other_kinds(
+    hass: HomeAssistant, entry: AcInfinityConfigEntry, kinds: dict[int, str]
+) -> None:
+    """Removes the entity a port had as another kind."""
+    registry = er.async_get(hass)
+    for port, kind in kinds.items():
+        for other in KINDS:
+            entity_id = registry.async_get_entity_id(
+                other, DOMAIN, f"{entry.entry_id}-{port}-{other}"
+            )
+            if other != kind and entity_id is not None:
+                registry.async_remove(entity_id)

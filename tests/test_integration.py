@@ -29,6 +29,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from custom_components import ac_infinity_local as integration
 from custom_components.ac_infinity_local.const import (
     CONF_CONTROLLER_ADDRESS,
+    CONF_KINDS,
     CONF_PORTS,
     DOMAIN,
     ISSUE_REFUSED,
@@ -468,6 +469,7 @@ async def test_the_config_flow_asks_for_the_ports_and_makes_the_entry(
         CONF_HOST: "127.0.0.1",
         CONF_PORT: 0,
         CONF_PORTS: {"1": "tent_3x3_2_exhaust"},
+        CONF_KINDS: {"1": "fan"},
     }
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(done["result"].entry_id)
@@ -504,6 +506,42 @@ async def test_removing_a_port_in_the_options_removes_its_device_and_entities(
     registry = er.async_get(hass)
     assert registry.async_get("fan.tent_3x3_1_exhaust") is None
     assert device_of(hass, TEMPERATURE).name == "AC Infinity Probe"
+
+
+async def test_a_port_changed_to_a_light_is_dimmed_in_ten_levels(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    light = "light.tent_3x3_2_exhaust"
+    await bench.start()
+    device = device_of(hass, FAN)
+    form = await hass.config_entries.options.async_init(bench.entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {"port_1": "tent_3x3_2_exhaust", "kind_1": "light"}
+    )
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get(FAN) is None
+    assert device_of(hass, light).id == device.id
+
+    async def turn(service: str, **data: Any) -> None:
+        await hass.services.async_call(
+            "light", service, {"entity_id": light, **data}, blocking=True
+        )
+
+    controller = await bench.attach()
+    assert state(hass, light) == STATE_OFF
+    await turn("turn_on", brightness=1)
+    assert controller.ports[1].speed == 1
+    for level in range(1, 11):
+        await turn("turn_on", brightness_pct=level * 10)
+        assert (controller.ports[1].mode, controller.ports[1].speed) == (MODE_ON, level)
+        shown = hass.states.get(light).attributes["brightness"]
+        await turn("turn_on", brightness=shown)
+        assert controller.ports[1].speed == level
+    await turn("turn_on", brightness_pct=60)
+    await turn("turn_off")
+    assert (controller.ports[1].mode, state(hass, light)) == (MODE_OFF, STATE_OFF)
+    await turn("turn_on")
+    assert (controller.ports[1].speed, state(hass, light)) == (6, STATE_ON)
 
 
 async def test_the_options_flow_refuses_no_ports(hass: HomeAssistant, bench: Bench) -> None:

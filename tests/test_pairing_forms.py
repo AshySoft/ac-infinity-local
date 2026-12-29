@@ -14,6 +14,7 @@ from custom_components.ac_infinity_local.blufi import NotConnected, PairingError
 from custom_components.ac_infinity_local.const import (
     CONF_CONTROLLER,
     CONF_CONTROLLER_ADDRESS,
+    CONF_KINDS,
     CONF_PORTS,
     CONF_SERVER,
     CONF_WIFI_NAME,
@@ -30,6 +31,7 @@ FOUND = Found(ADDRESS, f"Controller 69 Pro ABCDE ({ADDRESS})")
 OWN_ADDRESS = "192.0.2.10"
 PASSWORD = "0123456789abcdef"
 PORTS = {"1": "tent_3x3_2_exhaust"}
+MANAGED = {CONF_PORTS: PORTS, CONF_KINDS: {"1": "fan"}}
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +114,7 @@ async def test_an_entry_is_made_without_pairing_for_a_controller_already_paired(
     assert menu["menu_options"] == ["find", "paired"]
     done = await choose(hass, menu, "paired")
     assert done["type"] is FlowResultType.CREATE_ENTRY
-    assert done["data"] == {CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_PORTS: PORTS}
+    assert done["data"] == {CONF_HOST: "127.0.0.1", CONF_PORT: port, **MANAGED}
     assert bluetooth.paired == []
     await unload(hass, done)
 
@@ -138,7 +140,7 @@ async def test_pairing_while_adding_asks_for_the_button_and_then_the_network(
     assert suggested[CONF_SERVER] == {"suggested_value": OWN_ADDRESS}
     done = await submit(hass, pair, **network())
     assert done["type"] is FlowResultType.CREATE_ENTRY
-    assert done["data"] == {CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_PORTS: PORTS}
+    assert done["data"] == {CONF_HOST: "127.0.0.1", CONF_PORT: port, **MANAGED}
     assert bluetooth.paired == [(ADDRESS, "Home", PASSWORD, f"{OWN_ADDRESS}:{port}")]
     await unload(hass, done)
 

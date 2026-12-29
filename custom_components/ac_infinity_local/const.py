@@ -2,6 +2,10 @@ from __future__ import annotations
 
 DOMAIN = "ac_infinity_local"
 CONF_PORTS = "ports"
+CONF_KINDS = "kinds"
+KIND_FAN = "fan"
+KIND_LIGHT = "light"
+KINDS = (KIND_FAN, KIND_LIGHT)
 CONF_CONTROLLER = "controller"
 CONF_CONTROLLER_ADDRESS = "controller_address"
 ISSUE_REFUSED = "connection_refused"

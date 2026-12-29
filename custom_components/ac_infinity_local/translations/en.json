@@ -3,14 +3,18 @@
     "step": {
       "user": {
         "title": "AC Infinity Controller",
-        "description": "Name each fan port of the controller that this integration manages. A port left blank is not managed.",
+        "description": "Name each port of the controller that this integration manages and choose whether it runs a fan or a light. A port left blank is not managed.",
         "data": {
           "host": "Address to listen on",
           "port": "Port to listen on",
           "port_1": "Name of port 1",
+          "kind_1": "What port 1 runs",
           "port_2": "Name of port 2",
+          "kind_2": "What port 2 runs",
           "port_3": "Name of port 3",
-          "port_4": "Name of port 4"
+          "kind_3": "What port 3 runs",
+          "port_4": "Name of port 4",
+          "kind_4": "What port 4 runs"
         }
       },
       "controller": {
@@ -80,17 +84,29 @@
     "step": {
       "init": {
         "title": "Managed ports",
-        "description": "Name each fan port that this integration manages. A port left blank is not managed.",
+        "description": "Name each port that this integration manages and choose whether it runs a fan or a light. A port left blank is not managed. A port changed to the other kind gets a new entity, so update what uses the old one.",
         "data": {
           "port_1": "Name of port 1",
+          "kind_1": "What port 1 runs",
           "port_2": "Name of port 2",
+          "kind_2": "What port 2 runs",
           "port_3": "Name of port 3",
-          "port_4": "Name of port 4"
+          "kind_3": "What port 3 runs",
+          "port_4": "Name of port 4",
+          "kind_4": "What port 4 runs"
         }
       }
     },
     "error": {
       "no_ports": "Name at least one port."
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "fan": "Fan",
+        "light": "Light"
+      }
     }
   }
 }

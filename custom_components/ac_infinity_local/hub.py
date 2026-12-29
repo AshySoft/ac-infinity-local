@@ -11,7 +11,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 
-from .const import CONF_CONTROLLER_ADDRESS, CONF_PORTS, DOMAIN, ISSUE_REFUSED, RETRY_SECONDS
+from .const import (
+    CONF_CONTROLLER_ADDRESS,
+    CONF_KINDS,
+    CONF_PORTS,
+    DOMAIN,
+    ISSUE_REFUSED,
+    KIND_FAN,
+    RETRY_SECONDS,
+)
 from .messages import Climate, PortReport
 from .server import Server
 from .session import DEFAULT_TIMING, Session, SessionError, Timing
@@ -26,6 +34,12 @@ def ports_of(entry: ConfigEntry) -> dict[int, str]:
     }
 
 
+def kinds_of(entry: ConfigEntry) -> dict[int, str]:
+    """The kind of each managed port. A port with none stored is a fan."""
+    raw = entry.options.get(CONF_KINDS, entry.data.get(CONF_KINDS, {}))
+    return {port: raw.get(str(port), KIND_FAN) for port in ports_of(entry)}
+
+
 class Hub:
     def __init__(
         self,
@@ -35,6 +49,7 @@ class Hub:
     ) -> None:
         self.hass = hass
         self.ports = ports_of(entry)
+        self.kinds = kinds_of(entry)
         self.connected = False
         self.controller_device_id: str | None = None
         self.reports: dict[int, PortReport] = {}
