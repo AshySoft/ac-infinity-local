@@ -5,11 +5,13 @@ from collections.abc import Callable
 from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 
-from .const import CONF_PORTS, RETRY_SECONDS
+from .const import CONF_CONTROLLER_ADDRESS, CONF_PORTS, DOMAIN, ISSUE_REFUSED, RETRY_SECONDS
 from .messages import Climate, PortReport
 from .server import Server
 from .session import DEFAULT_TIMING, Session, SessionError, Timing
@@ -28,13 +30,11 @@ class Hub:
     def __init__(
         self,
         hass: HomeAssistant,
-        host: str,
-        port: int,
-        ports: dict[int, str],
+        entry: ConfigEntry,
         timing: Timing = DEFAULT_TIMING,
     ) -> None:
         self.hass = hass
-        self.ports = ports
+        self.ports = ports_of(entry)
         self.connected = False
         self.controller_device_id: str | None = None
         self.reports: dict[int, PortReport] = {}
@@ -42,15 +42,18 @@ class Hub:
         self._listeners: list[Callable[[], None]] = []
         self._cancel_retry: CALLBACK_TYPE | None = None
         self._listening = False
+        self._entry = entry
         self._server = Server(
-            host,
-            port,
-            ports,
+            entry.data[CONF_HOST],
+            entry.data[CONF_PORT],
+            self.ports,
             timing,
             on_report=self._on_report,
             on_connected=self._on_connected,
             on_disconnected=self._on_disconnected,
             on_climate=self._notify,
+            controller=entry.data.get(CONF_CONTROLLER_ADDRESS),
+            on_refused=self._on_refused,
         )
 
     @property
@@ -76,6 +79,7 @@ class Hub:
         await self._server.stop()
         self._listening = False
         self.connected = False
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_REFUSED)
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -123,7 +127,25 @@ class Hub:
 
     def _on_connected(self, session: Session) -> None:
         self.connected = True
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_REFUSED)
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            data={**self._entry.data, CONF_CONTROLLER_ADDRESS: self._server.controller},
+        )
         self._notify()
+
+    def _on_refused(self, address: str) -> None:
+        if self.connected:
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_REFUSED,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_REFUSED,
+            translation_placeholders={"refused": address, "stored": self._server.controller},
+        )
 
     def _on_disconnected(self) -> None:
         self.connected = False

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ipaddress import AddressValueError, IPv4Address
 from typing import Any
 
 import voluptuous as vol
@@ -9,6 +10,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import callback
@@ -17,6 +19,7 @@ from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, Tex
 from .blufi import NotConnected, PairingError, pairing_frames
 from .const import (
     CONF_CONTROLLER,
+    CONF_CONTROLLER_ADDRESS,
     CONF_PORTS,
     CONF_SERVER,
     CONF_WIFI_NAME,
@@ -98,7 +101,29 @@ class AcInfinityConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        return await self.async_step_find()
+        return self.async_show_menu(step_id="reconfigure", menu_options=["find", "address"])
+
+    async def async_step_address(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                address = str(IPv4Address(user_input[CONF_CONTROLLER_ADDRESS].strip()))
+            except AddressValueError:
+                errors[CONF_CONTROLLER_ADDRESS] = "bad_address"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_CONTROLLER_ADDRESS: address}, reason="address_saved"
+                )
+        return self.async_show_form(
+            step_id="address",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_CONTROLLER_ADDRESS): str}), user_input or entry.data
+            ),
+            errors=errors,
+        )
 
     async def async_step_paired(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self._finish()
@@ -164,11 +189,15 @@ class AcInfinityConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _finish(self) -> ConfigFlowResult:
         if self.source == SOURCE_RECONFIGURE:
-            return self.async_abort(reason="reconfigure_successful")
+            entry = self._get_reconfigure_entry()
+            kept = {
+                key: value for key, value in entry.data.items() if key != CONF_CONTROLLER_ADDRESS
+            }
+            return self.async_update_reload_and_abort(entry, data=kept)
         return self.async_create_entry(title="AC Infinity Controller", data=self._data)
 
 
-class AcInfinityOptionsFlow(OptionsFlow):
+class AcInfinityOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:

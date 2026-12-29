@@ -71,8 +71,10 @@ class Controller:
         self._writer: asyncio.StreamWriter | None = None
         self._task: asyncio.Task[None] | None = None
 
-    async def connect(self, host: str, port: int) -> None:
-        reader, writer = await asyncio.open_connection(host, port)
+    async def connect(self, host: str, port: int, source: str | None = None) -> None:
+        reader, writer = await asyncio.open_connection(
+            host, port, local_addr=(source, 0) if source else None
+        )
         self._writer = writer
         self._task = asyncio.create_task(self._serve(reader, writer))
 

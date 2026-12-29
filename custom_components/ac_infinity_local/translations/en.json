@@ -38,6 +38,20 @@
           "wifi_name": "A 2.4 GHz network.",
           "server_address": "The address of this Home Assistant machine on your network. It must stay the same."
         }
+      },
+      "reconfigure": {
+        "title": "The controller",
+        "menu_options": {
+          "find": "Pair the controller again",
+          "address": "Change the controller's address"
+        }
+      },
+      "address": {
+        "title": "The controller's address",
+        "description": "The integration serves this address alone and closes connections from any other. Reserve it for the controller in your router so that it stays the same.",
+        "data": {
+          "controller_address": "Controller's address"
+        }
       }
     },
     "error": {
@@ -47,11 +61,19 @@
       "cannot_connect": "The Bluetooth connection to the controller failed. Move the Bluetooth adapter closer or start pairing again.",
       "wifi_failed": "The controller did not join the WiFi network. Check the name and the password.",
       "pairing_failed": "The controller did not complete the pairing. Start pairing again.",
-      "bad_value": "A network name is 1 to 32 characters, a password 8 to 63, and the server address must not be empty."
+      "bad_value": "A network name is 1 to 32 characters, a password 8 to 63, and the server address must not be empty.",
+      "bad_address": "Enter an IPv4 address, such as 192.168.1.20."
     },
     "abort": {
       "single_instance_allowed": "Only one controller is supported.",
-      "reconfigure_successful": "The controller is paired."
+      "reconfigure_successful": "The controller is paired.",
+      "address_saved": "The controller's address is saved."
+    }
+  },
+  "issues": {
+    "connection_refused": {
+      "title": "The controller's address may have changed",
+      "description": "A device at {refused} tried to connect as the controller and was refused, because the controller's stored address is {stored}. If the controller now has the address {refused}, choose Reconfigure on the AC Infinity Local entry and enter it. Reserve the controller's address in your router so that it stays the same."
     }
   },
   "options": {

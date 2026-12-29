@@ -13,6 +13,7 @@ from custom_components.ac_infinity_local import config_flow
 from custom_components.ac_infinity_local.blufi import NotConnected, PairingError
 from custom_components.ac_infinity_local.const import (
     CONF_CONTROLLER,
+    CONF_CONTROLLER_ADDRESS,
     CONF_PORTS,
     CONF_SERVER,
     CONF_WIFI_NAME,
@@ -191,20 +192,21 @@ async def test_a_value_that_cannot_be_sent_is_refused_before_the_controller_is_c
     assert bluetooth.paired == []
 
 
-async def test_reconfiguring_pairs_again_and_leaves_the_entry_as_it_was(
+async def test_reconfiguring_pairs_again_and_forgets_the_controller_address(
     hass: HomeAssistant, bluetooth: Bluetooth
 ) -> None:
     port = free_port()
     data = {CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_PORTS: PORTS}
-    entry = MockConfigEntry(domain=DOMAIN, data=dict(data))
+    entry = MockConfigEntry(domain=DOMAIN, data={**data, CONF_CONTROLLER_ADDRESS: "192.0.2.20"})
     entry.add_to_hass(hass)
-    find = await entry.start_reconfigure_flow(hass)
-    assert find["type"] is FlowResultType.FORM
-    assert find["step_id"] == "find"
-    pair = await submit(hass, find)
+    menu = await entry.start_reconfigure_flow(hass)
+    assert menu["menu_options"] == ["find", "address"]
+    pair = await submit(hass, await choose(hass, menu, "find"))
     assert pair["step_id"] == "pair"
     done = await submit(hass, pair, **network())
     assert done["type"] is FlowResultType.ABORT
     assert done["reason"] == "reconfigure_successful"
     assert bluetooth.paired == [(ADDRESS, "Home", PASSWORD, f"{OWN_ADDRESS}:{port}")]
     assert entry.data == data
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)

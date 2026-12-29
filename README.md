@@ -11,6 +11,7 @@ It has run with one controller, on firmware 3.2.56. This project is not affiliat
 - Home Assistant 2026.10.4 or later.
 - A Home Assistant machine and a controller on the same home network. The controller joins 2.4 GHz WiFi.
 - An address for the Home Assistant machine that stays the same, because the controller remembers it.
+- An address for the controller that stays the same, because the integration serves that address alone. Reserve it in your router's DHCP settings.
 - A Bluetooth adapter or Bluetooth proxy that Home Assistant can use, within reach of the controller. Only pairing uses it.
 
 The Home Assistant machine does not need a WiFi adapter.
@@ -19,7 +20,7 @@ The Home Assistant machine does not need a WiFi adapter.
 
 - The AC Infinity phone app and cloud stop working for the controller.
 - The controller receives no firmware updates.
-- Any device on your home network can connect to the port the integration listens on.
+- The controller's protocol has no authentication. The integration tells the controller from other devices by its network address alone.
 
 <!-- ha-marketplace:exclude-start -->
 ## Install
@@ -40,6 +41,8 @@ To install it by hand, copy `custom_components/ac_infinity_local` into the `cust
 3. Enter the name and password of your WiFi network. The form suggests the address of the Home Assistant machine. The password is sent to the controller and Home Assistant does not keep it.
 
 A paired controller keeps trying its server while Home Assistant is down and reconnects without help. To pair it again, after a new WiFi password or a new address for the Home Assistant machine, choose Reconfigure on the integration's entry.
+
+The integration remembers the address the controller first connects from and closes connections from any other address. If the controller's address changes, Home Assistant shows a repair notice with the new address. Choose Reconfigure on the integration's entry to enter it.
 
 ## Development
 

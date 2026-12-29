@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONTROLLER_MODEL, CONTROLLER_NAME, DOMAIN, MANUFACTURER, PROBE
-from .hub import Hub, ports_of
+from .hub import Hub
 from .session import DEFAULT_TIMING
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN, Platform.SENSOR]
@@ -16,7 +16,7 @@ type AcInfinityConfigEntry = ConfigEntry[Hub]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AcInfinityConfigEntry) -> bool:
-    hub = Hub(hass, entry.data[CONF_HOST], entry.data[CONF_PORT], ports_of(entry), TIMING)
+    hub = Hub(hass, entry, TIMING)
     entry.runtime_data = hub
     controller = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
@@ -28,7 +28,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: AcInfinityConfigEntry) -
     hub.controller_device_id = controller.id
     _remove_other_devices(hass, entry, hub.ports)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_reload))
     await hub.async_start()
     return True
 
@@ -55,7 +54,3 @@ def _remove_other_devices(
             domain == DOMAIN and identifier not in kept for domain, identifier in device.identifiers
         ):
             registry.async_remove_device(device.id)
-
-
-async def _reload(hass: HomeAssistant, entry: AcInfinityConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)

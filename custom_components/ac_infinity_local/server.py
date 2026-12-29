@@ -21,6 +21,8 @@ class Server:
         on_connected: Callable[[Session], None] | None = None,
         on_disconnected: Callable[[], None] | None = None,
         on_climate: Callable[[], None] | None = None,
+        controller: str | None = None,
+        on_refused: Callable[[str], None] | None = None,
     ) -> None:
         self._host = host
         self._port = port
@@ -31,6 +33,8 @@ class Server:
         self._on_connected = on_connected
         self._on_disconnected = on_disconnected
         self._on_climate = on_climate
+        self._on_refused = on_refused
+        self.controller = controller
         self._server: asyncio.Server | None = None
         self.session: Session | None = None
 
@@ -61,6 +65,12 @@ class Server:
         self._server = None
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        address = writer.get_extra_info("peername")[0]
+        if self.controller not in (None, address):
+            writer.close()
+            if self._on_refused is not None:
+                self._on_refused(address)
+            return
         session = Session(
             reader,
             writer,
@@ -68,7 +78,7 @@ class Server:
             self._timing,
             self._clock,
             self._on_report,
-            on_ready=lambda: self._ready(session),
+            on_ready=lambda: self._ready(session, address),
             on_climate=self._on_climate,
         )
         previous, self.session = self.session, session
@@ -80,6 +90,9 @@ class Server:
             if session.ready.is_set() and self._on_disconnected is not None:
                 self._on_disconnected()
 
-    def _ready(self, session: Session) -> None:
-        if self.session is session and self._on_connected is not None:
+    def _ready(self, session: Session, address: str) -> None:
+        if self.session is not session:
+            return
+        self.controller = address
+        if self._on_connected is not None:
             self._on_connected(session)

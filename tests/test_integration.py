@@ -21,14 +21,22 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components import ac_infinity_local as integration
-from custom_components.ac_infinity_local.const import CONF_PORTS, DOMAIN, PROBE, RETRY_SECONDS
+from custom_components.ac_infinity_local.const import (
+    CONF_CONTROLLER_ADDRESS,
+    CONF_PORTS,
+    DOMAIN,
+    ISSUE_REFUSED,
+    PROBE,
+    RETRY_SECONDS,
+)
 from custom_components.ac_infinity_local.hub import Hub
-from custom_components.ac_infinity_local.messages import KIND_SET, MODE_OFF, MODE_ON
+from custom_components.ac_infinity_local.messages import KIND_READ, KIND_SET, MODE_OFF, MODE_ON
 
 from .conftest import FAST
 from .simulator import Controller, status_message
@@ -388,6 +396,53 @@ async def test_unloading_stops_listening(hass: HomeAssistant, bench: Bench) -> N
     assert await hass.config_entries.async_unload(bench.entry.entry_id)
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", port), timeout=1).close()
+
+
+async def test_only_the_first_address_to_answer_as_a_controller_is_served(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start()
+    silent, stranger = Controller(), Controller()
+    bench.controllers += [silent, stranger]
+    silent.silent_kinds.add(KIND_READ)
+    await silent.connect("127.0.0.1", bench.hub.port, source="127.0.0.3")
+    controller = await bench.attach()
+    assert bench.entry.data[CONF_CONTROLLER_ADDRESS] == "127.0.0.1"
+    await stranger.connect("127.0.0.1", bench.hub.port, source="127.0.0.2")
+    async with asyncio.timeout(3):
+        await stranger.closed.wait()
+    assert stranger.received == []
+    await call(hass, "set_percentage", percentage=30)
+    assert controller.ports[1].speed == 3
+
+
+async def test_a_controller_at_a_new_address_is_refused_until_reconfigure_stores_it(
+    hass: HomeAssistant, bench: Bench
+) -> None:
+    await bench.start(
+        before=lambda entry: hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_CONTROLLER_ADDRESS: "127.0.0.2"}
+        )
+    )
+    moved = Controller()
+    bench.controllers.append(moved)
+    await moved.connect("127.0.0.1", bench.hub.port)
+    async with asyncio.timeout(3):
+        await moved.closed.wait()
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_REFUSED)
+    assert issue is not None
+    assert issue.translation_placeholders == {"refused": "127.0.0.1", "stored": "127.0.0.2"}
+    menu = await bench.entry.start_reconfigure_flow(hass)
+    form = await hass.config_entries.flow.async_configure(
+        menu["flow_id"], {"next_step_id": "address"}
+    )
+    done = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {CONF_CONTROLLER_ADDRESS: "127.0.0.1"}
+    )
+    assert done["reason"] == "address_saved"
+    await hass.async_block_till_done()
+    await bench.attach()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_REFUSED) is None
 
 
 async def test_the_config_flow_asks_for_the_ports_and_makes_the_entry(
